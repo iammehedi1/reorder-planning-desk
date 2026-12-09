@@ -41,25 +41,28 @@ export function apply(state, action, input) {
   return pending(order) ? `${qty} units received. ${pending(order)} still inbound.` : `${order.id} completely received.`;
 }
 export function view(state) {
-  const plans = state.skus.map(sku => [sku, plan(state, sku)]);
-  const open = state.orders.filter(order => pending(order) > 0);
-  return {
-    facts: [['SKUs below trigger', plans.filter(([, row]) => row.purchase).length],
-      ['Open purchase orders', open.length], ['Units inbound', open.reduce((sum, order) => sum + pending(order), 0)]],
-    panels: [
-      { title: 'Replenishment worksheet', hint: 'Trigger = daily demand × lead time + safety stock, rounded up. Recommended orders clear the trigger in whole packs.',
-        content: table(['SKU', 'Demand × days + safety', 'Trigger', 'On hand', 'Inbound', 'Recommendation'], plans.map(([sku, row]) => [
-          `${cell(sku.name)}<small>${cell(sku.id)}</small>`, `${sku.demand} × ${sku.lead} + ${sku.safety}`, row.trigger, sku.onHand, row.inbound,
-          row.purchase ? `${badge(row.purchase + ' units')}${button('order', 'Create PO', sku.id, 'primary')}` : 'Covered',
-        ])) },
-      { title: 'Purchase order receipts', hint: 'Receipts transfer units from inbound to on-hand stock.',
-        content: table(['Order', 'SKU', 'Ordered', 'Received', 'Outstanding', 'Next action'], state.orders.map(order => [
-          cell(order.id), cell(get(state.skus, order.sku).name), order.qty, received(order), pending(order),
-          pending(order) ? form('receive', [field('qty', 'Receipt quantity', { type: 'number', min: 1, value: 1 })], 'Receive units', order.id) : badge('Received'),
-        ])) + `<div class="toolbar">${button('export', 'Download open orders')}</div>` },
-    ],
-  };
+  const plans = state.skus.map(sku=>[sku,plan(state,sku)]);
+  const axisMax=Math.ceil(Math.max(1,...plans.map(([,row])=>Math.max(row.trigger,row.available)))/10)*10;
+  const percent = count => 100*count/axisMax;
+  const open=state.orders.filter(order=>pending(order)>0);
+  return `<header class="planning"><div><h1>Stock cover</h1><p>Compare on-hand and inbound units with lead-time demand and safety stock.</p></div><a href="#receiving">Go to receiving</a></header>
+    <section class="coverage" aria-labelledby="cover-title"><header><h2 id="cover-title">Coverage by SKU</h2><div class="legend"><span>On hand</span><span>Inbound</span><span>Reorder trigger</span></div></header>
+    <div class="axis" aria-hidden="true">${[0,.25,.5,.75,1].map(n=>`<span>${Math.round(n*axisMax)}</span>`).join('')}</div>
+    <ul class="lanes">${plans.map(([sku,row])=>`<li class="sku-lane ${row.purchase?'short':''}">
+      <div class="sku-name"><strong>${cell(sku.name)}</strong><small>${cell(sku.id)} · pack of ${sku.pack}</small></div>
+      <div class="stock-plot"><div class="bar" role="img" aria-label="${sku.onHand} on hand, ${row.inbound} inbound, reorder trigger ${row.trigger}">
+        <span class="onhand" style="width:${percent(sku.onHand)}%"></span><span class="inbound" style="width:${percent(row.inbound)}%"></span>
+        <span class="trigger" style="left:${percent(row.trigger)}%"></span></div>
+      <small>${sku.onHand} on hand · ${row.inbound} inbound · trigger ${row.trigger} (${sku.demand} × ${sku.lead} days + ${sku.safety})</small></div>
+      <div class="reorder">${row.purchase?`<strong>Order ${row.purchase} units</strong>${button('order','Create PO',sku.id,'primary')}`:'<span>Covered</span>'}</div>
+    </li>`).join('')}</ul></section>
+    <section id="receiving" class="receiving" aria-labelledby="receiving-title"><header><div><h2 id="receiving-title">Receiving register</h2><p>${open.length} open orders</p></div>${button('export','Download open orders')}</header>
+      ${table(['Order','SKU','Ordered','Received','Outstanding','Next action'],state.orders.map(order=>[
+        cell(order.id),cell(get(state.skus,order.sku).name),order.qty,received(order),pending(order),
+        pending(order)?form('receive',[field('qty','Receipt quantity',{type:'number',min:1,value:1})],'Receive units',order.id):badge('Received'),
+      ]))}</section>`;
 }
+
 export function exportRows(state) {
   return { name: 'open-purchase-orders', rows: [['Purchase order', 'SKU', 'Ordered units', 'Received units', 'Inbound units'],
     ...state.orders.filter(order => pending(order) > 0).map(order => [order.id, order.sku, order.qty, received(order), pending(order)])] };
