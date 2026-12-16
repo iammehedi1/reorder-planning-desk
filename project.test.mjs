@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { apply, exportRows, pending, plan, seed, view } from './project.mjs';
+import { apply, exportRows, pending, plan, seed, validate, view } from './project.mjs';
 import { prng } from './prng.mjs';
 
 const sku = (overrides = {}) => ({ id: 'T-1', name: 'Test', onHand: 0, demand: 0, lead: 1, safety: 0, pack: 1, ...overrides });
@@ -110,4 +110,11 @@ test('property: random orders, receipts and closes conserve units and never leav
       else assert.ok(row.available >= row.trigger, `run ${run}: ${s.id} uncovered but no reorder`);
     }
   }
+});
+
+test('validation reports the receipt field and form-level errors', () => {
+  const state = seed();
+  assert.deepEqual(validate(state, 'receive', { id: 'PO-001', qty: '17' }), [{ field: 'qty', message: 'This order has only 16 units outstanding.' }]);
+  assert.deepEqual(validate(state, 'receive', { id: 'PO-001', qty: '4' }), []);
+  assert.deepEqual(validate(state, 'order', { id: 'HW-14' }), [{ message: 'Current stock and inbound units already cover this SKU.' }]);
 });

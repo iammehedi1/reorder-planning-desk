@@ -21,23 +21,55 @@ function announce(message, tone = 'notice') {
   feedback.dataset.tone = tone;
 }
 
-// Errors appear next to the control that caused them, not only in the toast.
-function showInlineError(source, message) {
+let errorSerial = 0;
+
+function clearErrors() {
   main.querySelectorAll('.inline-error').forEach(node => node.remove());
   main.querySelectorAll('[aria-invalid]').forEach(node => node.removeAttribute('aria-invalid'));
+  main.querySelectorAll('[aria-describedby]').forEach(node => {
+    const keep = node.getAttribute('aria-describedby').split(/\s+/)
+      .filter(id => id && !id.startsWith('field-error-'));
+    if (keep.length) node.setAttribute('aria-describedby', keep.join(' '));
+    else node.removeAttribute('aria-describedby');
+  });
+}
+
+// Each invalid field is marked with its own message; the summary receives focus.
+function showErrors(source, action, values, message) {
+  clearErrors();
   const host = source?.closest('form') ?? source?.parentElement;
   if (!host || !main.contains(host)) return;
-  const note = document.createElement('p');
-  note.className = 'inline-error';
-  note.id = 'inline-error';
-  note.textContent = message;
-  host.append(note);
-  const input = host.matches('form') ? host.querySelector('input,select,textarea') : null;
-  if (input) {
-    input.setAttribute('aria-invalid', 'true');
-    input.setAttribute('aria-describedby', note.id);
-    input.focus();
+  const problems = ['export', 'print'].includes(action) ? [] : project.validate(state, action, values);
+  const serial = ++errorSerial;
+  const controls = [...host.querySelectorAll('[name]')];
+  const messages = [];
+  for (const problem of problems.filter(problem => problem.field)) {
+    const control = controls.find(node => node.getAttribute('name') === problem.field);
+    if (!control) {
+      messages.push(problem.message);
+      continue;
+    }
+    const note = document.createElement('span');
+    note.className = 'inline-error';
+    note.id = `field-error-${serial}-${problem.field}`;
+    note.textContent = problem.message;
+    const label = control.closest('label');
+    if (label) label.append(note);
+    else control.insertAdjacentElement('afterend', note);
+    control.setAttribute('aria-invalid', 'true');
+    control.setAttribute('aria-describedby', note.id);
+    messages.push(problem.message);
   }
+  for (const problem of problems.filter(problem => !problem.field)) messages.push(problem.message);
+  messages.push(message);
+  const summary = document.createElement('div');
+  summary.className = 'inline-error error-summary';
+  summary.id = `error-summary-${serial}`;
+  summary.setAttribute('role', 'alert');
+  summary.setAttribute('tabindex', '-1');
+  summary.textContent = [...new Set(messages)].join(' ');
+  host.prepend(summary);
+  summary.focus();
 }
 
 function draw() {
@@ -71,7 +103,7 @@ function perform(action, values, source) {
     announce(message);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'The change could not be saved.';
-    showInlineError(source, message);
+    showErrors(source, action, values, message);
     announce(message, 'error');
   }
 }

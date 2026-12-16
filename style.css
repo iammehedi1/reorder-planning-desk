@@ -46,7 +46,7 @@ td small,th small{display:block;font-weight:470}small,.muted{color:var(--muted);
 button,input,select{min-height:44px}
 .footer p{margin:0 0 .6rem}.footer button{color:var(--ink);background:var(--surface)}
 .demo-note{width:min(1180px,calc(100% - 32px));margin:.9rem auto 1rem;font-size:.84rem;color:var(--muted)}
-.inline-error{flex-basis:100%;margin:.5rem 0 0;color:var(--error,#942c23);font-size:.84rem;font-weight:650}
+.inline-error{display:block;flex-basis:100%;margin:.5rem 0 0;color:var(--error,#942c23);font-size:.84rem;font-weight:650}
 [aria-invalid=true]{border-color:var(--error,#942c23);box-shadow:0 0 0 1px var(--error,#942c23)}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .demo-note{width:min(1210px,calc(100% - 44px))}

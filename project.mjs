@@ -27,30 +27,63 @@ export function plan(state, sku) {
   const atRisk = cover !== null && cover < sku.lead && sku.onHand + inbound < Math.ceil(sku.demand * sku.lead);
   return { inbound, trigger, available, purchase, cover, atRisk };
 }
+export function validate(state, action, input) {
+  const errors = [];
+  if (action === 'order') {
+    let sku;
+    try {
+      sku = get(state.skus, input.id, 'SKU');
+    } catch (error) {
+      return [{ message: error.message }];
+    }
+    if (plan(state, sku).purchase <= 0) errors.push({ message: 'Current stock and inbound units already cover this SKU.' });
+    return errors;
+  }
+  if (action !== 'receive' && action !== 'close') return [{ message: 'Choose an available action.' }];
+  let order;
+  try {
+    order = get(state.orders, input.id, 'purchase order');
+  } catch (error) {
+    return [{ message: error.message }];
+  }
+  if (action === 'close') {
+    if (pending(order) <= 0) errors.push({ message: `${order.id} has nothing outstanding to close.` });
+    return errors;
+  }
+  let qty;
+  try {
+    qty = whole(input.qty, 'Receipt quantity');
+  } catch (error) {
+    return [{ field: 'qty', message: error.message }];
+  }
+  if (qty > pending(order)) errors.push({ field: 'qty', message: `This order has only ${pending(order)} units outstanding.` });
+  return errors;
+}
+
 export function apply(state, action, input) {
+  const [problem] = validate(state, action, input);
+  requireThat(!problem, problem?.message);
+
   if (action === 'order') {
     const sku = get(state.skus, input.id, 'SKU');
     const qty = plan(state, sku).purchase;
-    requireThat(qty > 0, 'Current stock and inbound units already cover this SKU.');
     const id = serial('PO', state.next++);
     state.orders.unshift({ id, sku: sku.id, qty, receipts: [] });
     return `${id} created for ${qty} units of ${sku.name}.`;
   }
-  requireThat(action === 'receive' || action === 'close', 'Choose an available action.');
   const order = get(state.orders, input.id, 'purchase order');
   if (action === 'close') {
-    requireThat(pending(order) > 0, `${order.id} has nothing outstanding to close.`);
     const short = pending(order);
     order.closed = true;
     return `${order.id} short-closed. ${short} ${short === 1 ? 'unit' : 'units'} will not arrive and are no longer counted as inbound.`;
   }
   const qty = whole(input.qty, 'Receipt quantity');
-  requireThat(qty <= pending(order), `This order has only ${pending(order)} units outstanding.`);
   const sku = get(state.skus, order.sku, 'SKU');
   sku.onHand += qty;
   order.receipts.push(qty);
   return pending(order) ? `${qty} ${qty === 1 ? 'unit' : 'units'} received. ${pending(order)} still inbound.` : `${order.id} completely received.`;
 }
+
 export function view(state) {
   const plans = state.skus.map(sku=>[sku,plan(state,sku)]);
   const axisMax=Math.ceil(Math.max(1,...plans.map(([,row])=>Math.max(row.trigger,row.available)))/20)*20; // quarters land on whole units
