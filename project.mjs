@@ -14,13 +14,18 @@ export function seed() {
   };
 }
 export const received = order => order.receipts.reduce((sum, qty) => sum + qty, 0);
-export const pending = order => order.qty - received(order);
+// A short-closed order has nothing inbound even if the supplier shipped less than ordered.
+export const pending = order => order.closed ? 0 : order.qty - received(order);
 export function plan(state, sku) {
   const inbound = state.orders.filter(order => order.sku === sku.id).reduce((sum, order) => sum + pending(order), 0);
   const trigger = Math.ceil(sku.demand * sku.lead + sku.safety);
   const available = sku.onHand + inbound;
   const purchase = available < trigger ? Math.ceil((trigger + 1 - available) / sku.pack) * sku.pack : 0;
-  return { inbound, trigger, available, purchase };
+  // Whole days the shelf lasts at the current rate; null when nothing sells.
+  const cover = sku.demand > 0 ? Math.floor(sku.onHand / sku.demand) : null;
+  // A stock-out before the lead time ends cannot be fixed by a new order alone.
+  const atRisk = cover !== null && cover < sku.lead && sku.onHand + inbound < Math.ceil(sku.demand * sku.lead);
+  return { inbound, trigger, available, purchase, cover, atRisk };
 }
 export function apply(state, action, input) {
   if (action === 'order') {
@@ -31,18 +36,24 @@ export function apply(state, action, input) {
     state.orders.unshift({ id, sku: sku.id, qty, receipts: [] });
     return `${id} created for ${qty} units of ${sku.name}.`;
   }
-  requireThat(action === 'receive', 'Choose an available action.');
+  requireThat(action === 'receive' || action === 'close', 'Choose an available action.');
   const order = get(state.orders, input.id, 'purchase order');
+  if (action === 'close') {
+    requireThat(pending(order) > 0, `${order.id} has nothing outstanding to close.`);
+    const short = pending(order);
+    order.closed = true;
+    return `${order.id} short-closed. ${short} ${short === 1 ? 'unit' : 'units'} will not arrive and are no longer counted as inbound.`;
+  }
   const qty = whole(input.qty, 'Receipt quantity');
   requireThat(qty <= pending(order), `This order has only ${pending(order)} units outstanding.`);
   const sku = get(state.skus, order.sku, 'SKU');
   sku.onHand += qty;
   order.receipts.push(qty);
-  return pending(order) ? `${qty} units received. ${pending(order)} still inbound.` : `${order.id} completely received.`;
+  return pending(order) ? `${qty} ${qty === 1 ? 'unit' : 'units'} received. ${pending(order)} still inbound.` : `${order.id} completely received.`;
 }
 export function view(state) {
   const plans = state.skus.map(sku=>[sku,plan(state,sku)]);
-  const axisMax=Math.ceil(Math.max(1,...plans.map(([,row])=>Math.max(row.trigger,row.available)))/10)*10;
+  const axisMax=Math.ceil(Math.max(1,...plans.map(([,row])=>Math.max(row.trigger,row.available)))/20)*20; // quarters land on whole units
   const percent = count => 100*count/axisMax;
   const open=state.orders.filter(order=>pending(order)>0);
   return `<header class="planning"><div><h1>Stock cover</h1><p>Compare on-hand and inbound units with lead-time demand and safety stock.</p></div><a href="#receiving">Go to receiving</a></header>
@@ -53,13 +64,13 @@ export function view(state) {
       <div class="stock-plot"><div class="bar" role="img" aria-label="${sku.onHand} on hand, ${row.inbound} inbound, reorder trigger ${row.trigger}">
         <span class="onhand" style="width:${percent(sku.onHand)}%"></span><span class="inbound" style="width:${percent(row.inbound)}%"></span>
         <span class="trigger" style="left:${percent(row.trigger)}%"></span></div>
-      <small>${sku.onHand} on hand · ${row.inbound} inbound · trigger ${row.trigger} (${sku.demand} × ${sku.lead} days + ${sku.safety})</small></div>
+      <small>${sku.onHand} on hand · ${row.inbound} inbound · trigger ${row.trigger} (${sku.demand} × ${sku.lead} days + ${sku.safety}) · ${row.cover === null ? 'no recent demand' : `${row.cover} days of cover`}</small>${row.atRisk ? `<small class="risk">Stock-out expected before a ${sku.lead}-day order can arrive</small>` : ''}</div>
       <div class="reorder">${row.purchase?`<strong>Order ${row.purchase} units</strong>${button('order','Create PO',sku.id,'primary')}`:'<span>Covered</span>'}</div>
     </li>`).join('')}</ul></section>
-    <section id="receiving" class="receiving" aria-labelledby="receiving-title"><header><div><h2 id="receiving-title">Receiving register</h2><p>${open.length} open orders</p></div>${button('export','Download open orders')}</header>
+    <section id="receiving" class="receiving" aria-labelledby="receiving-title"><header><div><h2 id="receiving-title">Receiving register</h2><p>${open.length} open ${open.length === 1 ? 'order' : 'orders'}</p></div>${button('export','Download open orders')}</header>
       ${table(['Order','SKU','Ordered','Received','Outstanding','Next action'],state.orders.map(order=>[
         cell(order.id),cell(get(state.skus,order.sku).name),order.qty,received(order),pending(order),
-        pending(order)?form('receive',[field('qty','Receipt quantity',{type:'number',min:1,value:1})],'Receive units',order.id):badge('Received'),
+        pending(order)?`<div class="po-actions">${form('receive',[field('qty','Receipt quantity',{type:'number',min:1,value:1})],'Receive units',order.id)}${button('close','Short-close',order.id)}</div>`:badge(order.closed?'Short-closed':'Received'),
       ]))}</section>`;
 }
 

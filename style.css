@@ -41,3 +41,17 @@ td small,th small{display:block;font-weight:470}small,.muted{color:var(--muted);
 .reorder{font-size:.84rem;color:#c3d5e2}.reorder strong{color:#ffd788;display:block}.reorder button.primary{margin-top:.24rem;color:#142b3e;background:#f1c775;border-color:#f1c775}
 .receiving{margin-top:1.3rem;background:var(--surface);padding:clamp(.85rem,3vw,1.65rem);border:1px solid var(--line)}.receiving header{margin-bottom:.8rem}.receiving td form{display:flex;align-items:end;gap:.4rem}.receiving td input{width:100px}.receiving td form button{white-space:nowrap}
 @media(max-width:730px){#workspace,.site-header>div{width:calc(100% - 26px)}.axis{margin-inline:0}.sku-lane{grid-template-columns:minmax(0,1fr) auto;gap:.45rem}.stock-plot{grid-column:1/-1;grid-row:2}.reorder{grid-column:2;grid-row:1;display:flex;flex-wrap:wrap;justify-content:end;gap:.3rem;align-items:center}.reorder button.primary{margin:0}.planning{align-items:start}.planning a{white-space:normal;text-align:right}}
+
+/* v1.1 shared: touch targets, synthetic-data note, inline errors */
+button,input,select{min-height:44px}
+.footer p{margin:0 0 .6rem}.footer button{color:var(--ink);background:var(--surface)}
+.demo-note{width:min(1180px,calc(100% - 32px));margin:.9rem auto 1rem;font-size:.84rem;color:var(--muted)}
+.inline-error{flex-basis:100%;margin:.5rem 0 0;color:var(--error,#942c23);font-size:.84rem;font-weight:650}
+[aria-invalid=true]{border-color:var(--error,#942c23);box-shadow:0 0 0 1px var(--error,#942c23)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.demo-note{width:min(1210px,calc(100% - 44px))}
+.site-header a,.planning a{display:inline-flex;align-items:center;min-height:44px}
+.stock-plot .risk{display:block;color:#ffd788;font-weight:650}
+.receiving th,.receiving td{vertical-align:bottom}.receiving tbody th,.receiving td:nth-child(2){white-space:nowrap}.receiving :is(th,td):is(:nth-child(3),:nth-child(4),:nth-child(5)){text-align:right;padding-right:1.4rem}.po-actions{display:flex;flex-wrap:wrap;align-items:end;gap:.4rem}.po-actions form{flex-wrap:wrap}
+@media(max-width:730px){.demo-note{width:calc(100% - 26px)}}
+@media(max-width:730px){.receiving th,.receiving td{vertical-align:top}.po-actions{min-width:300px}}
