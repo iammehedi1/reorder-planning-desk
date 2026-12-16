@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.1 - 2026-12-17
 
 - Trigger and days of cover use decimal-safe rounding without shifting large exact integers; 2.2/day over 25 days gives 55 (not 56), 33 units at 1.1/day gives 30 days of cover (not 29), and stock-out risk uses the same corrected lead-time demand.
 - The generated view escapes every interpolated SKU and order value; saved browser state is validated before use, including integer packs, bounded SKU factors and non-colliding PO numbers, so malformed or tampered values fall back to the seed data instead of crashing, injecting markup or breaking later reloads.

@@ -1,6 +1,6 @@
 # Release notes
 
-## Unreleased
+## v1.1.1 - 2026-12-17
 
 Audit hardening, uncommitted pending review; not yet run in CI or against the published Pages URL.
 
