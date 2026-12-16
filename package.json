@@ -1,10 +1,13 @@
 {
   "name": "reorder-planning-desk",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
+  "engines": { "node": ">=22" },
   "scripts": {
     "test": "node --test",
-    "start": "python3 -m http.server 8000"
+    "coverage": "node --test --experimental-test-coverage --test-coverage-include=project.mjs --test-coverage-include=ui.mjs",
+    "sample": "node scripts/sample.mjs",
+    "start": "python3 -m http.server 11703 --bind 127.0.0.1"
   }
 }
