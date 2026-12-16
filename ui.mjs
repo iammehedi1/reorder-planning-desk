@@ -11,8 +11,9 @@ export function requireThat(condition, message) {
 }
 
 export function whole(value, label, min = 1, max = 99999) {
-  const parsed = Number(value);
-  requireThat(String(value ?? '').trim() && Number.isSafeInteger(parsed) && parsed >= min && parsed <= max,
+  const text = typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
+  const parsed = /^\+?\d+(?:\.0+)?$/.test(text) ? Number(text) : NaN;
+  requireThat(Number.isSafeInteger(parsed) && parsed >= min && parsed <= max,
     `${label} must be a whole number from ${min} to ${max}.`);
   return parsed;
 }

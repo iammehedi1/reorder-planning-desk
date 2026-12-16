@@ -23,8 +23,10 @@ test('cents round-trips every two-decimal value up to $100', () => {
 
 test('whole accepts only safe integers inside the range', () => {
   assert.equal(whole('3', 'Qty'), 3);
+  assert.equal(whole(' 3 ', 'Qty'), 3);
+  assert.equal(whole('3.0', 'Qty'), 3);
   assert.equal(whole(99999, 'Qty'), 99999);
-  for (const bad of ['', ' ', '0', '-2', '1.5', '2e2x', 'NaN', '100000', null, undefined]) {
+  for (const bad of ['', ' ', '0', '-2', '1.5', '2e2x', '1e2', '0x10', 'NaN', '100000', null, undefined, true, [3], {}]) {
     assert.throws(() => whole(bad, 'Qty'), /whole number/, String(bad));
   }
   assert.equal(whole('0', 'Qty', 0), 0);

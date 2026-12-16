@@ -4,14 +4,53 @@ import * as project from './project.mjs';
 const main = document.querySelector('#workspace');
 const feedback = document.querySelector('#feedback');
 const storageKey = 'demo:' + project.slug + ':v1';
+const messageForUnreadableState = 'Saved demo data could not be read. The example data has been loaded.';
+const MAX_SKU_FACTOR = 1_000_000;
 let state = readState();
+
+function validSavedState(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+  if (!Array.isArray(data.skus) || !Array.isArray(data.orders)) return false;
+  if (!Number.isSafeInteger(data.next) || data.next < 1) return false;
+  const skuIds = new Set();
+  for (const sku of data.skus) {
+    if (!sku || typeof sku !== 'object' || Array.isArray(sku)) return false;
+    if (typeof sku.id !== 'string' || !sku.id || typeof sku.name !== 'string') return false;
+    if (skuIds.has(sku.id)) return false;
+    if (!Number.isSafeInteger(sku.onHand) || sku.onHand < 0) return false;
+    for (const key of ['demand', 'lead', 'safety']) {
+      if (typeof sku[key] !== 'number' || !Number.isFinite(sku[key]) || sku[key] < 0 || sku[key] > MAX_SKU_FACTOR) return false;
+    }
+    if (!Number.isSafeInteger(sku.pack) || sku.pack < 1 || sku.pack > MAX_SKU_FACTOR) return false;
+    skuIds.add(sku.id);
+  }
+  const orderIds = new Set();
+  for (const order of data.orders) {
+    if (!order || typeof order !== 'object' || Array.isArray(order)) return false;
+    if (typeof order.id !== 'string' || !order.id || orderIds.has(order.id)) return false;
+    const match = /^PO-(\d+)$/.exec(order.id);
+    if (!match) return false;
+    const ordinal = Number(match[1]);
+    if (!Number.isSafeInteger(ordinal) || ordinal < 1 || ordinal >= data.next) return false;
+    if (typeof order.sku !== 'string' || !skuIds.has(order.sku)) return false;
+    if (!Number.isSafeInteger(order.qty) || order.qty < 1) return false;
+    if (!Array.isArray(order.receipts) || !order.receipts.every(qty => Number.isSafeInteger(qty) && qty > 0)) return false;
+    if (order.receipts.reduce((sum, qty) => sum + qty, 0) > order.qty) return false;
+    if (order.closed !== undefined && typeof order.closed !== 'boolean') return false;
+    orderIds.add(order.id);
+  }
+  return true;
+}
 
 function readState() {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (saved && saved.version === 1) return saved.data;
+    if (saved && saved.version === 1) {
+      if (validSavedState(saved.data)) return saved.data;
+      announce(messageForUnreadableState, 'error');
+    }
   } catch {
-    announce('Saved demo data could not be read. The example data has been loaded.', 'error');
+    announce(messageForUnreadableState, 'error');
   }
   return project.seed();
 }
@@ -118,9 +157,21 @@ main.addEventListener('submit', event => {
   perform(source.dataset.action, { id: source.dataset.id, ...Object.fromEntries(new FormData(source)) }, source);
 });
 document.querySelector('#reset-demo')?.addEventListener('click', () => {
-  localStorage.removeItem(storageKey);
-  state = project.seed();
+  const fresh = project.seed();
+  state = fresh;
   draw();
-  announce('Demo data reset to the original synthetic records.');
+  let cleared = false;
+  try {
+    localStorage.removeItem(storageKey);
+    cleared = true;
+  } catch {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({ version: 1, data: fresh }));
+      cleared = true;
+    } catch {}
+  }
+  announce(cleared
+    ? 'Demo data reset to the original synthetic records.'
+    : 'Demo data reset for this session; saved browser data could not be cleared.');
 });
 draw();

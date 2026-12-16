@@ -20,6 +20,42 @@ test('fractional demand rounds the trigger up, never down', () => {
   assert.equal(plan(solo(sku({ demand: 0.1, lead: 1 })), sku({ demand: 0.1, lead: 1 })).trigger, 1);
 });
 
+test('decimal demand arithmetic is not shifted by floating-point drift', () => {
+  const highTrigger = sku({ demand: 2.2, lead: 25, safety: 0 });
+  assert.equal(plan(solo(highTrigger), highTrigger).trigger, 55);
+  const lowTrigger = sku({ demand: 0.07, lead: 100, safety: 0 });
+  assert.equal(plan(solo(lowTrigger), lowTrigger).trigger, 7);
+  const covered = sku({ demand: 1.1, lead: 30, safety: 0, onHand: 33 });
+  assert.equal(plan(solo(covered), covered).cover, 30);
+  const exactLead = sku({ demand: 0.28, lead: 25, safety: 0, onHand: 7 });
+  const exactRow = plan(solo(exactLead), exactLead);
+  assert.equal(exactRow.trigger, 7);
+  assert.equal(exactRow.cover, 25);
+  assert.equal(exactRow.atRisk, false);
+  const largeTrigger = sku({ demand: 1_000_000, lead: 1_000_000, safety: 0 });
+  assert.equal(plan(solo(largeTrigger), largeTrigger).trigger, 1e12);
+  const largeCover = sku({ demand: 1, lead: 1, onHand: 1e12 });
+  assert.equal(plan(solo(largeCover), largeCover).cover, 1e12);
+  const overflowing = sku({ demand: 1e308, lead: 1e308 });
+  assert.equal(plan(solo(overflowing), overflowing).trigger, Infinity);
+  const tiny = sku({ demand: 1e-16, lead: 1 });
+  assert.equal(plan(solo(tiny), tiny).trigger, 1);
+});
+
+test('one-unit and one-day messages use the singular', () => {
+  const day = sku({ onHand: 1, demand: 1, lead: 1 });
+  const dayView = view(solo(day));
+  assert.ok(dayView.includes('1 day of cover'));
+  assert.ok(dayView.includes('(1 × 1 day + 0)'));
+  assert.ok(!dayView.includes('1 days'));
+  const state = seed();
+  apply(state, 'receive', { id: 'PO-001', qty: 15 });
+  assert.deepEqual(validate(state, 'receive', { id: 'PO-001', qty: '2' }), [
+    { field: 'qty', message: 'This order has only 1 unit outstanding.' },
+  ]);
+  assert.match(apply(state, 'close', { id: 'PO-001' }), /1 unit will not arrive/);
+});
+
 test('the order is the smallest pack multiple that lifts availability above the trigger', () => {
   for (const [onHand, pack, expected] of [[8, 6, 18], [17, 6, 12], [22, 6, 6], [23, 6, 0], [0, 1, 24], [0, 25, 25]]) {
     const s = sku({ onHand, demand: 3, lead: 6, safety: 5, pack });
@@ -117,4 +153,22 @@ test('validation reports the receipt field and form-level errors', () => {
   assert.deepEqual(validate(state, 'receive', { id: 'PO-001', qty: '17' }), [{ field: 'qty', message: 'This order has only 16 units outstanding.' }]);
   assert.deepEqual(validate(state, 'receive', { id: 'PO-001', qty: '4' }), []);
   assert.deepEqual(validate(state, 'order', { id: 'HW-14' }), [{ message: 'Current stock and inbound units already cover this SKU.' }]);
+});
+
+test('view escapes stored SKU and order fields before interpolating them', () => {
+  const nameAttack = '"><img src=name onerror=alert(1)>';
+  const idAttack = 'id"><svg onload=alert(2)>';
+  const orderIdAttack = 'order"><img src=id onerror=alert(3)>';
+  const numberAttack = '"><img src=num onerror=alert(4)>';
+  const state = {
+    skus: [sku({ id: idAttack, name: nameAttack, onHand: numberAttack, demand: 1, lead: 1, safety: 0, pack: numberAttack })],
+    orders: [{ id: orderIdAttack, sku: idAttack, qty: numberAttack, receipts: [] }],
+    next: 2,
+  };
+  const html = view(state);
+  assert.ok(!html.includes('<img'));
+  assert.ok(!html.includes('<svg'));
+  assert.ok(html.includes('&lt;img src=name'));
+  assert.ok(html.includes('&lt;svg onload=alert(2)'));
+  assert.ok(html.includes('&lt;img src=id'));
 });

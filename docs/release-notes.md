@@ -1,5 +1,20 @@
 # Release notes
 
+## Unreleased
+
+Audit hardening, uncommitted pending review; not yet run in CI or against the published Pages URL.
+
+### Checks run locally (macOS, Node 24.24.0)
+
+- `npm test`: 29 tests pass.
+- `npm run coverage`: 29 tests pass; line coverage project.mjs 100.00%, ui.mjs 95.06%.
+- `npm run sample && git diff --exit-code docs/`: regenerated samples match the files in the repo.
+
+### Not reverified in this pass
+
+- Browser checks (Playwright Chromium, focus, touch targets, contrast) and `impeccable detect` were not rerun; no browser or design-lint tool is configured in this repo.
+- Saved-state tests use a fake DOM in Node, not a real browser.
+
 ## v1.1.0 - 2026-12-16
 
 - Tested commit: `94ff9d8`. The commit that adds this file only changes docs and the Pages artifact name; CI runs on it as well.

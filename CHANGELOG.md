@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Trigger and days of cover use decimal-safe rounding without shifting large exact integers; 2.2/day over 25 days gives 55 (not 56), 33 units at 1.1/day gives 30 days of cover (not 29), and stock-out risk uses the same corrected lead-time demand.
+- The generated view escapes every interpolated SKU and order value; saved browser state is validated before use, including integer packs, bounded SKU factors and non-colliding PO numbers, so malformed or tampered values fall back to the seed data instead of crashing, injecting markup or breaking later reloads.
+- "Reset demo data" still resets when storage removal fails, overwriting saved state with the seed data or announcing when storage cannot be cleared.
+- `whole` rejects exponent, hex, boolean and other non-decimal inputs. Remaining one-unit, one-day and lead-time day messages use the singular.
+- Tests: 18 to 29, with regression tests for each fix above.
+
 ## 1.1.0 - 2026-12-16
 
 - Short-close a purchase order: the remainder stops counting as inbound and the SKU can re-trigger a reorder.
